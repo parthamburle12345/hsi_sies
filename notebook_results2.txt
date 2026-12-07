@@ -1,0 +1,247 @@
+
+======================================================================
+NOTEBOOK: HANCHUAN
+======================================================================
+
+======================================================================
+NOTEBOOK: HONGHU
+======================================================================
+
+======================================================================
+NOTEBOOK: HOUSTON_v3
+======================================================================
+
+--- Cell 5 (type=code) ---
+SOURCE:
+# ============================================================
+# DATA ENGINE ? Loading pre-patched blocks
+# ============================================================
+def find_file(pat, root='/kaggle/input'):
+    for r, d, fs in os.walk(root):
+        for f in fs:
+            if pat.lower() in f.lower(): return os.path.join(r, f)
+
+print("\nFinding and loading patch arrays...")
+path_tr_x = find_file('HSI_Tr.mat')
+path_te_x = find_file('HSI_Te.mat')
+path_tr_y = find_file('TrLabel.mat')
+path_te_y = find_file('TeLabel.mat')
+
+def get_data(path):
+    if not path: return None
+    try:
+        # Fir
+OUTPUT:
+
+Finding and loading patch arrays...
+Total Combined Patches: (15029, 11, 11, 144)
+Total Combined Labels:  (15029,)
+Computing spectral features...
+Final Features Shape: (15029, 11, 11, 434) (434 bands)
+Train samples: 450, Test samples: 14579
+
+
+--- Cell 8 (type=code) ---
+SOURCE:
+# ============================================================
+# TRAIN
+# ============================================================
+model = Model(NB, NC, pm, IE)
+del pm; torch.cuda.empty_cache()
+if NUM_GPUS > 1: model = nn.DataParallel(model)
+model = model.to(DEVICE)
+bm = model.module if hasattr(model,'module') else model
+
+opt = torch.optim.AdamW(bm.get_param_groups(LR_B, LR_H), weight_decay=WD)
+spe = len(train_dl); ws = WU*spe
+
+def lr_fn(step):
+    if step < ws: return max(step/ws, 0.05)
+    t = step - ws; Tc = 40 * spe; Tm = 2; tt = t
+    while tt >= Tc: tt -= Tc; Tc = int(Tc * Tm)
+    ret
+OUTPUT:
+
+=== PHASE 1: 150ep ===
+Ep   5 | L=2.317 | Raw OA:70.97% | EMA OA:63.78%  *EMA *RAW
+Ep  10 | L=1.650 | Raw OA:84.09% | EMA OA:76.53%  *EMA *RAW
+Ep  15 | L=1.357 | Raw OA:88.88% | EMA OA:86.47%  *EMA *RAW
+Ep  20 | L=1.058 | Raw OA:91.61% | EMA OA:90.96%  *EMA *RAW
+Ep  25 | L=0.995 | Raw OA:91.28% | EMA OA:92.28%  *EMA
+Ep  30 | L=0.942 | Raw OA:92.48% | EMA OA:92.68%  *EMA *RAW
+Ep  35 | L=0.986 | Raw OA:92.96% | EMA OA:93.05%  *EMA *RAW
+Ep  40 | L=0.976 | Raw OA:93.35% | EMA OA:93.20%  *EMA *RAW
+Ep  45 | L=0.972 | Raw OA:93.35% | EMA OA:93.18% 
+Ep  50 | L=0.901 | Raw OA:93.14% | EMA OA:93.11% 
+Ep  55 | L=0.892 | Raw OA:93.32% | EMA OA:93.44%  *EMA
+Ep  60 | L=1.007 | Raw OA:93.48% | EMA OA:93.53%  *EMA *RAW
+Ep  65 | L=1.072 | Raw OA:93.50% | EMA OA:93.67%  *EMA *RAW
+Ep  70 | L=0.896 | Raw OA:93.46% | EMA OA:93.64% 
+Ep  75 | L=0.959 | Raw OA:93.02% | EMA OA:93.87%  *EMA
+Ep  80 | L=0.956 | Raw OA:93.13% | EMA OA:93.95%  *EMA
+Ep  85 | L=0.876 | Raw OA:93.46% | EMA OA:93.94% 
+Ep  90 | L=0.889 | Raw OA:93.91% | EMA OA:94.03%  *EMA *RAW
+Ep  95 | L=0.889 | Raw OA:94.05% | EMA OA:93.95%  *RAW
+Ep 100 | L=0.855 | Raw OA:93.83% | EMA OA:93.91% 
+Ep 105 | L=0.852 | Raw OA:93.86% | EMA OA:94.10%  *EMA
+Ep 110 | L=0.856 | Raw OA:93.80% | EMA OA:94.07% 
+Ep 115 | L=0.876 | Raw OA:93.83% | EMA OA:93.92% 
+Ep 120 | L=0.844 | Raw OA:93.83% | EMA OA:93.98% 
+Ep 125 | L=0.821 | Raw OA:93.91% | EMA OA:93.93% 
+Ep 130 | L=0.847 | Raw OA:93.99% | EMA OA:93.94% 
+Ep 135 | L=0.899 | Raw OA:93.49% | EMA OA:93.8
+
+--- Cell 9 (type=code) ---
+SOURCE:
+# ============================================================
+# PATCH-LEVEL TTA ? 8-way flip+rotate (no spatial map needed)
+# ============================================================
+print('\n--- Running TTA evaluation (8 augmentations) ---')
+bm.load_state_dict(torch.load('best_raw.pth'))
+model.eval()
+
+X_test = X_features[test_indices]   # (N, 11, 11, 434)
+Y_test = Y_all[test_indices] - 1    # 0-indexed labels
+
+TTA_BATCH = 64
+all_logits = None
+
+for rot in range(4):
+    for flip in [False, True]:
+        tta_logits = []
+        for start in range(0, len(X_test), TTA_BATCH):
+            bat
+OUTPUT:
+
+--- Running TTA evaluation (8 augmentations) ---
+
+=== FINAL RESULTS (MambaHSI Houston 2013 Protocol) ===
+MambaHSI Baseline:      94.40% OA
+--------------------------------------
+Raw OA:                 94.05%
+EMA OA:                 94.10%
+Raw  + 8xTTA OA:        94.28%  | AA: 95.03%  | Kappa: 93.81%
+EMA  + 8xTTA OA:        94.53%
+Margin vs MambaHSI:     -0.12%  (Raw+TTA)
+
+
+======================================================================
+NOTEBOOK: HOUSTON_v4
+======================================================================
+
+--- Cell 5 (type=code) ---
+SOURCE:
+# ============================================================
+# DATA ? 576 bands (434 + 142 2nd-order derivatives)
+# ============================================================
+def find_file(pat, root='/kaggle/input'):
+    for r, d, fs in os.walk(root):
+        for f in fs:
+            if pat.lower() in f.lower(): return os.path.join(r, f)
+
+print("\nFinding and loading patch arrays...")
+path_tr_x = find_file('HSI_Tr.mat')
+path_te_x = find_file('HSI_Te.mat')
+path_tr_y = find_file('TrLabel.mat')
+path_te_y = find_file('TeLabel.mat')
+
+def get_data(path):
+    if not path: return None
+    try:
+   
+OUTPUT:
+
+Finding and loading patch arrays...
+Total Combined Patches: (15029, 11, 11, 144)
+Total Combined Labels:  (15029,)
+Computing spectral features (576 bands)...
+Final Features Shape: (15029, 11, 11, 576) (576 bands)
+Train samples: 450, Test samples: 14579
+
+
+--- Cell 9 (type=code) ---
+SOURCE:
+# ============================================================
+# TRAIN ? Identical loop to houston(3) + checkpoint resume
+# ============================================================
+model = Model(NB, NC, pm, IE)
+del pm; torch.cuda.empty_cache()
+if NUM_GPUS > 1: model = nn.DataParallel(model)
+model = model.to(DEVICE)
+bm = model.module if hasattr(model,'module') else model
+
+opt = torch.optim.AdamW(bm.get_param_groups(LR_B, LR_H), weight_decay=WD)
+spe = len(train_dl); ws = WU*spe
+
+def lr_fn(step):
+    if step < ws: return max(step/ws, 0.05)
+    t = step - ws; Tc = 40 * spe; Tm = 2; tt = t
+    
+OUTPUT:
+
+? Resuming from checkpoint: /kaggle/working/resume_ckpt.pth
+  Restored at epoch 130 | best_raw=92.64% best_ema=92.52%
+  Skipping epochs 1-130, continuing from epoch 131
+
+=== PHASE 1: 150ep ===
+Ep 135 | L=0.839 | Raw OA:92.19% | EMA OA:92.32% | 15.8min 
+Ep 140 | L=0.834 | Raw OA:93.17% | EMA OA:92.41% | 31.4min  *RAW
+  ? Checkpoint saved (epoch 140)
+Ep 145 | L=0.896 | Raw OA:92.87% | EMA OA:92.28% | 47.1min 
+Ep 150 | L=0.799 | Raw OA:92.33% | EMA OA:92.67% | 62.7min  *EMA
+  ? Checkpoint saved (epoch 150)
+
+Training complete. Total time: 62.8 min
+Best Raw: 93.17% | Best EMA: 92.67%
+
+
+--- Cell 11 (type=code) ---
+SOURCE:
+# ============================================================
+# FINAL RESULTS
+# ============================================================
+print(f'\n{"="*60}')
+print(f' FINAL RESULTS (MambaHSI Houston 2013 Protocol)')
+print(f'{"="*60}')
+print(f'MambaHSI Baseline:              94.40% OA')
+print(f'Our previous best (houston3):   94.53% OA (EMA+8TTA)')
+print(f'{"?"*55}')
+print(f'Raw OA (no TTA):                {best_oa:.2f}%')
+print(f'EMA OA (no TTA):                {best_ema:.2f}%')
+print(f'{"?"*55}')
+print(f'Raw  + 16?TTA:   OA={oa_raw:.2f}%  AA={aa_raw:.2f}%  K={k_raw:.2f}%')
+print(f'EMA  +
+OUTPUT:
+
+============================================================
+ FINAL RESULTS (MambaHSI Houston 2013 Protocol)
+============================================================
+MambaHSI Baseline:              94.40% OA
+Our previous best (houston3):   94.53% OA (EMA+8TTA)
+???????????????????????????????????????????????????????
+Raw OA (no TTA):                93.17%
+EMA OA (no TTA):                92.67%
+???????????????????????????????????????????????????????
+Raw  + 16?TTA:   OA=93.46%  AA=94.16%  K=92.92%
+EMA  + 16?TTA:   OA=92.71%  AA=93.58%  K=92.11%
+???????????????????????????????????????????????????????
+? FUSED (RAW+EMA averaged):
+  OA=93.34%  AA=94.06%  Kappa=92.80%
+  Margin vs MambaHSI: -1.06%
+
+--- Per-Class Accuracy (Fused RAW+EMA + 16?TTA) ---
+
+#    Class                       OA   Correct     Total
+-------------------------------------------------------
+1    Healthy Grass           96.48%      1178      1221
+2    Stressed Grass          99.75%      1221      1224
+3    Synthetic Grass        100.00%       667       667
+4    Trees                   94.98%      1153      1214
+5    Soil                    98.10%      1189      1212
+6    Water                   96.61%       285       295
+7    Residential             87.00%      1077      1238
+8    Commercial              81.55%       990      1214
+9    Road                    81.10%       991      1222
+10   Highway                 94.74%      1134      1197
+11   Railway                 97.26%      1172      1205
+12   Parking Lot

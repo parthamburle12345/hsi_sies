@@ -1,0 +1,9 @@
+# Local hyperspectral datasets & archives
+DataSets/**/*.mat
+Houston/*.mat
+DataSets/data.zip
+
+# Saved Kaggle browser webpage dumps (contain embedded session URLs/keys)
+Kaggle Notebook Editor.html
+Kaggle Notebook Editor_files/
+

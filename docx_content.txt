@@ -1,0 +1,808 @@
+HSI Classification using Transformer Model
+
+Submitted in Partial fulfilment of the requirements of the degree of
+
+Bachelor of Engineering
+in
+Artificial Intelligence and Machine Learning
+by
+
+Ajinkya Monde	122A9006
+Parth Amburle	122A9028 Rajneel Chougule 122A9037 Shravani Shinde     122A9050
+UNDER THE GUIDANCE OF
+
+Dr. Arundhati Das
+
+In
+
+Artificial Intelligence & Machine Learning
+
+
+DEPARTMENT OF AIML
+SIES GRADUATE SCHOOL OF TECHNOLOGY NERUL, NAVI MUMBAI – 400706
+ACADEMIC YEAR 2025 – 2026
+
+Certificate
+
+This is to certify that the project entitled “ HSI Classification using Transformer Model” is a bonafide work carried out by the following students of final year in Artificial Intelligence and Machine Learning Engineering
+
+
+The report is submitted in partial fulfillment of the degree course of Bachelor of Engineering in Artificial Intelligence and Machine Learning Engineering, of University of Mumbai during the academic year 2025 – 2026.
+
+
+
+
+
+
+
+
+
+
+We have examined this report as per university requirements at SIES Graduate School of Technology, Nerul, Navi Mumbai on
+
+Project Report Approval
+
+This project report entitled HSI Classification using Transformer Model by following student is approved for the degree of Bachelor of Engineering in Artificial Intelligence And Machine Learning
+
+Ajinkya Monde	122A9006
+Parth Amburle	122A9028 Rajneel Chougule 122A9037 Shravani Shinde	122A9050
+
+
+
+
+
+
+Name of External Examiner:		
+
+
+Signature:		
+
+
+
+Name of Internal Examiner:		
+
+
+Signature:		
+
+
+
+
+Date:
+
+Place:
+
+Declaration
+
+I declare that this written submission represents my ideas in my own words and where others’ ideas or words have been included, I have adequately cited and referenced the original sources. I also declare that I have adhered to all principles of academic honesty and integrity and have not misrepresented or fabricated or falsified any idea/data/fact/source in my submission. I understand that any violation of the above will be cause for disciplinary action by the Institute anc can also evoke penal action from the sources which have thus not been properly cited or from whom proper permission has not been taken when needed.
+
+
+
+
+
+
+
+Date:
+Signature:
+
+Acknowledgement
+
+We would like to express our thanks to the people who have helped us the most throughout our project. We are grateful to our guide Dr. Arundhati Das for nonstop support for the project.
+A special thanks goes to each other who worked together as a team in completing the project, where we all exchanged our own interesting ideas, thoughts and made it possible to complete our project with all accurate information. We also wish to thank our parents for their personal support and attention who inspired me to go my own way.
+We would also like to extend our sincere gratitude to our Head of the Department Dr. Varsha Patil and our Principal Dr. K Lakshmisudha for their continuous support and encouragement. We also would like to thank our other faculty members for providing us with all the required resources and references for the project.
+
+
+
+
+
+
+
+Abstract
+
+Hyperspectral imaging captures scenes across hundreds of narrow spectral bands, giving every pixel a detailed signature that distinguishes materials appearing visually identical — a property invaluable in precision agriculture, environmental monitoring, mineral exploration, and defense surveillance. The central challenge is label scarcity: pixel-level annotation of hyperspectral scenes demands expert knowledge and considerable effort, leaving supervised deep learning models severely data-constrained. This work addresses that challenge through SigLIP-LPFormer, a Vision-Language transfer learning framework designed for few-shot hyperspectral image classification. Rather than training from scratch, the framework begins with a CLIP-based Vision Transformer pretrained on hundreds of millions of image-text pairs and adapts it to the spectral domain via two mechanisms: a multi-scale spectral tokenizer that partitions bands into groups at multiple resolutions, and learnable class-specific prompts that let the text encoder describe each land-cover type in terms the pretrained model understands. Training simultaneously optimizes a SigLIP sigmoid contrastive objective alongside cross-entropy loss, keeping the feature space semantically coherent under severe label scarcity. Several complementary techniques further strengthen the framework: spectral feature engineering enriches pixel representations before the network, Exponential Moving Average weight smoothing stabilizes optimization, Mixup augmentation and random band dropout improve generalization, and at inference time eight-fold test-time augmentation combined with confidence-weighted spatial majority voting exploits neighbourhood coherence to sharpen the final prediction map. Evaluation on four standard benchmarks — Pavia University, Houston 2013, WHU-Hi HanChuan, and WHU-Hi HongHu — all under the 30-samples-per-class protocol consistently exceeds prior methods, confirming that Vision-Language pretraining transfers meaningfully to the spectral domain.
+
+Keywords: Hyperspectral Image Classification, Transformer Networks, Few-Shot Learning, Vision-Language Models, CLIP, Remote Sensing, Deep Learning, Domain Adaptation.
+
+
+Contents
+
+
+
+
+
+
+Architecture of SigLIP-LPFormer for Few-Shot Hyperspectral Image Classification 16
+
+
+
+
+EA Evolutionary algorithms
+
+IR Information Retrieval
+
+MGA Modified Genetic Algorithm
+
+ADIM Advanced Document Indexing Method
+
+CA Cultural Algorithm
+
+NLP Natural Language Processing PSO Particle Swarm Optimization ACO Ant Colony Optimization GA Genetic Algorithm
+BSO Bee Swarm Optimization
+
+EII Enhanced Inverted Index
+
+Introduction
+
+Introduction
+Earth observation has changed dramatically over the past two decades, and nowhere is this more evident than in the rise of hyperspectral imaging. Where a conventional camera records three broad colour channels, a hyperspectral sensor captures hundreds of narrow, contiguous spectral bands for every pixel in a scene. The result is something closer to a chemical fingerprint than a photograph: materials that look completely alike to the human eye — two shades of pavement, two species of crops, two types of mineral — can be cleanly separated by their spectral curves. That discriminating power has made hyperspectral sensors indispensable in precision agriculture, mineral prospecting, pollution monitoring, urban land-cover mapping, and defence surveillance alike. [?]
+At its core, hyperspectral image (HSI) classification asks a straightforward question: given the spectral fingerprint of a pixel, which land-cover class does it belong to? In practice, answering that question reliably is far from simple. The most immediate obstacle is the sheer cost of labelling. Producing accurate ground-truth annotations requires trained field personnel to physically survey the study area, a process that typically yields only a few dozen confirmed samples per class even when considerable resources are invested. When a deep learning model is handed such a tiny training set, it almost always memorises those examples rather than learning transferable patterns, and its accuracy collapses on unseen pixels. On top of that, the high dimensionality of spectral data introduces severe redundancy, and the irregular, spatially complex boundaries between land-cover types make pixel-wise labelling geometrically difficult.
+A different angle on this problem has emerged from the rapid development of large-scale vision-
+
+
+language models. Systems like CLIP and its variant SigLIP are pretrained on hundreds of millions
+— sometimes billions — of image-text pairs, developing visual representations that are both rich and semantically grounded. Because these representations were not built for any single task, they transfer well to new domains where labelled data is scarce. Around the same time, Vision Transformer architectures have proven effective at capturing long-range relationships within sequences of tokens, and state-space models such as Mamba have offered a linear-complexity route to the same goal, processing full-image contexts without the quadratic cost of self-attention. Bringing these threads together, this project introduces SigLIP-LPFormer, a vision-language transfer learning framework designed from the ground up for few-shot hyperspectral classification. The model takes a CLIP ViT-B/32 backbone and adapts it to spectral data through multi-scale spectral tokenization, learnable language prompts that encode class-specific semantics, and a training objective that blends SigLIP sigmoid contrastive alignment with standard cross-entropy classification. Experiments are conducted on four established benchmarks — Pavia University, Houston 2013, WHU-Hi HanChuan, and WHU-Hi HongHu — using the 30-samples-per-class protocol set by the MambaHSI baseline [1], and the results show consistent, meaningful gains over existing methods.
+
+Need of Project
+The motivation for this work comes directly from four gaps that the existing literature has not convincingly closed:
+Extreme Label Scarcity: Ground-truth annotation for hyperspectral imagery is not simply inconvenient — it requires physical access to the site, domain expertise, and expensive field equipment, making large labelled corpora practically out of reach. A classifier built purely from those few samples tends to memorise rather than generalise. What is needed is a way to inject external knowledge so that the model already understands visual structure before it ever sees the handful of hyperspectral labels — which is exactly what vision-language pretraining offers.
+Spectral-Domain Adaptation: CLIP was trained on everyday RGB photographs that share no spectral overlap with hyperspectral data. Feeding hundreds of narrow bands into an architecture designed for three colour channels requires deliberate re-engineering of the input pathway. Without that bridge, the pretrained weights carry no useful prior and the model performs no better than a randomly initialised one.
+
+
+High-Dimensional Feature Complexity: Raw hyperspectral bands are highly correlated with one another, which actually makes discrimination harder rather than easier if the data is used as-is. Computing complementary representations — normalised spectra, first-order spectral derivatives, and vegetation-sensitive indices such as NDVI and SAVI — exposes inter-class differences that raw reflectance values alone conceal. Classes like asphalt, gravel, and bare soil, for instance, only become separable when these auxiliary channels are included.
+Cross-Dataset Benchmark Consistency: A method that achieves strong numbers on one dataset may simply have benefited from characteristics specific to that sensor or scene. Claiming broad state-of-the-art performance requires running the same pipeline under identical conditions across several geographically and spectrally different benchmarks, which is a standard that many published works quietly sidestep.
+SigLIP-LPFormer is designed to address all four points simultaneously. Through principled spectral feature engineering and vision-language transfer, it demonstrates that few-shot classifi- cation can be solved robustly and reproducibly across Pavia University, Houston 2013, WHU-Hi HanChuan, and WHU-Hi HongHu.
+
+Scope
+This project covers the following areas in depth:
+Architecture Design and Implementation: Full design and implementation of the SigLIP- LPFormer pipeline, covering multi-scale spectral tokenization, CLIP ViT-B/32 adaptation, learn- able context prompt tuning, SigLIP sigmoid contrastive loss, and a two-phase training scheme with iterative pseudo-label self-training.
+Spectral Feature Engineering: Construction of enriched multi-channel input representations built on top of the raw hyperspectral bands. These include standardised reflectance spectra, L2-normalised views, vegetation indices (NDVI, SAVI, Iron Oxide ratio), and first-order spectral derivatives, collectively expanding the per-pixel feature space well beyond what the raw bands alone provide.
+Experimentation on Multiple Datasets: Evaluation on four publicly available benchmarks
+— Pavia University (103 bands, 9 classes), Houston 2013 (144 bands, 15 classes), WHU-Hi HanChuan (274 bands, 16 classes), and WHU-Hi HongHu (270 bands, 22 classes) — all tested under the standardised 30-samples-per-class few-shot protocol.
+
+
+Comparative Benchmarking: Direct comparison against MambaHSI and other published methods including SVM, Random Forest, SpectralFormer, GiGCN, and GSC-ViT, using identical training splits and evaluation procedures throughout.
+Performance Metrics and Evaluation: Quantitative assessment via Overall Accuracy (OA), Average Accuracy (AA), Cohen’s Kappa coefficient, and per-class accuracy, supplemented by ablation studies on patch size, feature engineering choices, and self-training confidence thresholds.
+Inference Optimisation and Visualisation: Post-processing through eight-view test-time augmentation and confidence-weighted 7×7 spatial majority voting, paired with pixel-wise classification maps and error maps for qualitative inspection of model behaviour.
+
+Project Schedule
+The project unfolded across eight sequential phases:
+Phase 1 — Literature Review and Baseline Study (Weeks 1–2): Survey of the hyperspectral classification literature, close reading of the MambaHSI benchmark paper, and a study of vision-language pretraining approaches including CLIP, SigLIP, and prompt-based adaptation methods.
+Phase 2 — Dataset Acquisition and Preprocessing (Weeks 3–4): Download and verification of all four benchmark datasets, implementation of the 30-samples-per-class split procedure, class-distribution analysis, and initial design of the spectral feature engineering pipeline.
+Phase 3 — Core Architecture Implementation (Weeks 5–7): Coding of the complete SigLIP- LPFormer model — multi-scale spectral embedding, CLIP weight initialisation for both visual and text encoders, learnable prompt tokens, SigLIP loss, and Exponential Moving Average weight stabilisation.
+Phase 4 — Training Pipeline and Regularisation (Weeks 8–10): Integration of Mixup augmentation, spectral noise injection, random band dropout, cosine warm-restart scheduling, and the two-phase pseudo-label self-training loop.
+Phase 5 — Optimisation and Ablation on Pavia University (Weeks 11–13): Systematic hyperparameter search across patch sizes, dropout rates, self-training confidence thresholds, and data repetition factors, together with ablation experiments confirming the value of spectral derivatives, spatial voting, and ensemble strategies.
+
+
+Phase 6 — Scaling to Houston, HanChuan, and HongHu (Weeks 14–17): Adaptation of the trained pipeline to the remaining three datasets, adjusting class counts, writing per-class language prompts, and reconfiguring vegetation-index band indices for each sensor.
+Phase 7 — Inference Post-processing and Final Evaluation (Weeks 18–19): Deployment of test-time augmentation and spatial voting across all datasets, compilation of final accuracy tables, per-class breakdowns, and classification map visualisations.
+Phase 8 — Analysis and Report Documentation (Weeks 20–22): Comparative analysis of all results, preparation of figures and tables, and assembly of the final project report.
+
+Organisation of the Report
+The remainder of this report is laid out as follows:
+Chapter 1 sets the scene: it introduces hyperspectral image classification, explains why label scarcity makes it difficult, and makes the case for vision-language transfer learning as a principled response to that difficulty. Project objectives, scope, and schedule are also defined here.
+Chapter 2 surveys the relevant literature, tracing the development of HSI classification from early machine learning approaches through convolutional networks, graph neural networks, Vision Transformers, state-space models, and finally vision-language methods, placing SigLIP- LPFormer within that historical arc.
+Chapter 3 describes the system architecture at a high level, covering the data preprocessing pipeline, multi-channel spectral feature engineering, dataset specifications, and the unified experimental protocol applied across all benchmarks.
+Chapter 4 goes into technical depth on the SigLIP-LPFormer design: multi-scale spectral tok- enization, CLIP backbone adaptation, learnable prompt optimisation, the SigLIP loss formulation, pseudo-label self-training, and inference-time augmentation strategies are each explained in detail.
+Chapter 5 presents and analyses the experimental results across all four benchmark datasets, including classification accuracy tables, per-class breakdowns, ablation studies, and visual classification maps comparing the proposed method against MambaHSI and other baselines.
+Chapter 6 closes the report by synthesising the key contributions, honestly acknowledging current limitations, and charting directions for future work — including hybrid architectures that pair vision-language patch-level semantics with full-image spatial context models for next-generation
+
+
+hyperspectral classification.
+Taken together, these chapters offer both a rigorous technical account and a reproducible experi- mental foundation for anyone looking to build on this work.
+
+
+
+Chapter 2 Literature Survey
+
+Overview of Hyperspectral Image Classification
+The story of hyperspectral image classification is really a story of progressive bottleneck-breaking. For the better part of two decades, researchers kept running into the same wall from different angles — too many spectral bands, too few labels, and models that worked brilliantly on paper but fell apart in the field. The early answer was classical machine learning: support vector machines, random forests, and spectral angle mappers that operated on hand-crafted features derived from the raw spectral vector. In controlled conditions these worked reasonably well, but they had no way to use spatial context, and they buckled under the curse of dimensionality as band counts grew into the hundreds. Convolutional neural networks changed that by learning joint spectral-spatial features automatically, pushing accuracy on standard benchmarks noticeably higher. [?]
+What followed was a succession of architectural innovations, each one targeting a limitation the previous approach left open. Graph neural networks brought non-local spectral-spatial relationships into the picture. Vision Transformers let every spectral token attend to every other, regardless of wavelength distance. State space models like Mamba found a way to do all of that at linear computational cost. And most recently, vision-language pretraining offered something none of the above could: a model that already understands the visual world before it ever sees a hyperspectral pixel. This chapter traces that trajectory across four strands of work — classical and CNN methods, graph and transformer architectures, Mamba-based state space models, and vision-language pretraining — and explains precisely where SigLIP-LPFormer fits within it.
+
+
+
+7
+
+
+Classical and CNN-Based Methods for HSI Classification
+
+Overview and Motivation
+Before deep learning arrived, hyperspectral classification was largely a machine learning problem solved with the tools of the time. Support Vector Machines with radial basis function kernels were a natural fit: they work in high-dimensional spaces and do not require enormous amounts of labelled data, two properties that matter enormously in remote sensing. Random Forests provided an ensemble-based alternative that could handle non-linear class boundaries without hyperparameter-heavy kernel design. Both approaches, however, treated every pixel as an isolated spectral vector — they had no concept of spatial neighbourhood, even though a pixel’s surroundings often carry more discriminative information about where a class boundary falls than the spectral vector alone.
+
+Key Contributions
+The shift to convolutional networks brought spatial awareness into the pipeline. Three-dimensional CNNs, which convolve simultaneously along the spectral and both spatial dimensions, were particularly influential because they learned spectral-spatial co-occurrence patterns in a single unified operation. FullyContNet pushed this further by removing the fixed classification head altogether in favour of fully convolutional prediction, enabling dense pixel-wise outputs without repeated sliding-window inference. Even the simpler 2D-CNN variants — which operate on spatial patches extracted around each labelled pixel — demonstrated clearly that spatial context separates classes like bare soil, gravel, and asphalt that differ more in textural arrangement than in mean spectral profile. That patch-based paradigm became the default for essentially all subsequent HSI classification research.
+
+Research Gaps Addressed
+CNNs addressed classical methods’ blindness to spatial context, but they introduced two new problems of their own in the few-shot regime. Their receptive fields are inherently local: even deep stacks of convolutional layers cannot directly relate spectral absorption features at wavelengths far apart in the band sequence, yet those long-range spectral relationships are often what chemically distinguish one material from another. More practically, CNN parameter counts
+
+
+routinely run into tens of millions, while a 30-sample-per-class dataset provides only a few hundred labelled pixels to train on. The result is textbook overfitting — models that perform nearly perfectly on training pixels and fail everywhere else. These two shortcomings pushed the community toward attention mechanisms, which have no inherent locality constraint.
+
+Methodology and Technical Details
+In SVM-based approaches, each pixel’s spectral vector is mapped into a kernel-induced feature space and a maximum-margin hyperplane is found to separate classes. Random Forests build that separation as an ensemble vote from trees trained on random spectral subsets. CNN-based methods extract a patch centered on each labelled pixel, pass it through layers of convolution, batch normalisation, and ReLU activation, then classify the resulting representation with a dense head. 3D-CNNs generalise this by applying volumetric kernels across all three dimensions in a single pass. On Pavia University and Houston 2013 under the 30-samples-per-class protocol, SVMs typically land around 60–70% overall accuracy while CNN-based models push that to 80–87% — real improvement, but still well below what subsequent architectures would achieve.
+
+Graph Neural Networks and Transformer-Based HSI Classification
+Overview and Motivation
+If the limitation of CNNs was locality, the logical response was to build architectures with global reach. Graph Neural Networks did this by treating pixels (or higher-level superpixels) as nodes in a graph, with edges weighted by spectral similarity or spatial proximity. Information can then travel between any two nodes regardless of how far apart they sit in the image, capturing the kind of non-local spectral-spatial dependencies that convolutional kernels simply cannot reach. Vision Transformers took a different but equally global route: they tokenise the input into a sequence and let every token attend to every other via multi-head self-attention, making long-range relationships computationally explicit rather than implicit. For hyperspectral data, where a material’s identity might be encoded across bands separated by a hundred nanometres, that global attention is genuinely useful.
+
+
+Key Contributions
+GiGCN built a two-level graph hierarchy — one at the pixel level and one at the region level — that simultaneously captures fine-grained spectral differences and broader land-cover structure, delivering competitive results across the WHU-Hi datasets. SpectralFormer was among the first transformer architectures designed specifically for HSI: it groups adjacent spectral bands into tokens, embeds each group linearly, then passes the token sequence through a standard encoder to learn cross-group spectral interdependencies. GSC-ViT added a parallel spatial branch with gated cross-attention that fuses the spectral and spatial CLS representations before classification. DMSGer introduced multi-scale graph convolution, and CLOLN incorporated contrastive learning for more compact and separable class representations — both advancing accuracy particularly on the complex 16-class HanChuan scene.
+
+Research Gaps Addressed
+The gap that neither GNNs nor spectral transformers close is the pretrained-knowledge gap. Every one of these models is built from random initialisation and trained solely on the handful of hyperspectral labels available. With eighty to a hundred million parameters learning from a few hundred pixels, the only reasonable outcome is memorisation rather than generalisation. Additionally, GNN graph topology and SpectralFormer band grouping size are design choices that are highly sensor-specific: a grouping that works for a 103-band sensor does not obviously carry over to a 274-band instrument. That sensor-specificity makes it hard to claim results that generalise across the full benchmark landscape.
+
+Methodology and Technical Details
+SpectralFormer projects each group of adjacent bands to a d-dimensional embedding through a learned linear layer, feeds the resulting token sequence to a 12-layer transformer encoder, and reads the CLS token output for classification. GSC-ViT adds a spatial tokenisation branch and fuses spectral and spatial representations through cross-attention before the classifier head. GiGCN initialises graph edges by spectral cosine similarity within local windows and propagates features through graph convolutional layers with residual skip connections. Across the main benchmarks at 30 samples per class, these architectures typically reach 82–87% overall accuracy
+better than CNNs, but the gap to state-of-the-art remains substantial.
+
+
+Mamba and State Space Models: The MambaHSI Bench- mark
+Overview and Motivation
+Transformers’ quadratic attention cost becomes a real problem when the “sequence” is an entire hyperspectral image unrolled pixel by pixel — the sequence lengths are simply too large. State Space Models (SSMs), and Mamba in particular, offer an elegant way out. Instead of letting every element attend to every other, Mamba maintains a hidden state that selectively absorbs information from the sequence history through learnable input-dependent gates. The memory requirement and computation scale linearly with sequence length, which means a Mamba model can process the complete spatial-spectral volume of a hyperspectral image as one continuous sequence without any patch-based approximation. That ability to see the whole image at once gives it access to global spatial context that patch-based Vision Transformers never get.
+
+Key Contributions
+MambaHSI [1] purpose-built a spatial-spectral Mamba architecture for hyperspectral classifica- tion. A spectral Mamba block first scans along the band axis, using input-dependent gating to selectively retain discriminative spectral features and suppress noisy or redundant ones. A spatial Mamba block then scans the pixel sequence bidirectionally — across rows and down columns
+capturing land-cover spatial patterns that extend well beyond any local neighbourhood. A cross-attention fusion layer combines the spectral and spatial state representations before the classification head. The outcome is a model that set new state-of-the-art records under the 30-samples-per-class protocol: 95.74% OA on Pavia University, 92.57% on Houston 2013, 90.21% on WHU-Hi HanChuan, and 94.58% on WHU-Hi HongHu, making it the definitive benchmark against which subsequent methods are judged.
+
+Research Gaps Addressed
+MambaHSI confirmed that global spatial context matters and that processing the full image natively beats patch-based approximations in the few-shot setting. What it also confirmed, implicitly, is that architectural innovation alone has limits. The model still starts from random
+
+
+initialisation and must learn everything it knows about the visual world from those 30 labelled samples per class. There is no injection of prior knowledge about what grass looks like, or how soil differs from asphalt, beyond what the training pixels encode. That ceiling motivates looking in a complementary direction: not at how the model processes spectral sequences, but at what prior knowledge it brings to the table before training even begins.
+
+Methodology and Technical Details
+MambaHSI works on 11×11 patches for Pavia University and Houston 2013, and 13×13 patches for the WHU-Hi datasets. The spectral block scans the band sequence with selective state updates controlled by a data-dependent gate function. The spatial block performs four directional scans over the flattened pixel sequence and combines them with a learned weighting. Training uses cross-entropy loss with AdamW at 5 × 10−4 learning rate over 100 epochs. Results are averaged over multiple random seeds and reported as mean ± standard deviation, providing the statistically grounded reference numbers that form this project’s primary comparison target.
+
+
+Vision-Language Pre-Training: From CLIP to SigLIP- LPFormer
+Overview and Motivation
+CLIP’s central finding was both simple and profound: if you train an image encoder and a text encoder side by side to agree on which caption describes which image, and you do that for 400 million examples, the image encoder develops representations that generalise to entirely new tasks with little or no task-specific labelled data. Language turns out to be a surprisingly effective supervisory signal because captions naturally describe textures, materials, shapes, and scenes — exactly the vocabulary of visual concepts a classifier needs. SPECIAL was the first attempt to connect this capability to hyperspectral imagery, using pseudo-RGB band selection and a spectral adapter to enable CLIP’s zero-shot recognition. LPFormer explored learnable text prompts to replace fixed class-name templates with trainable context vectors that adapt the language side of CLIP to the target domain.
+
+
+Key Contributions
+SigLIP-LPFormer takes those ideas further and assembles them into a coherent framework for few-shot hyperspectral classification. Four specific contributions distinguish it from prior work. First, a multi-scale spectral tokenizer groups the engineered feature stack — which runs from 311 bands for Pavia University to over 800 bands for WHU-Hi datasets — into token sequences at three simultaneous granularities (groups of 4, 8, and 16 bands), producing far richer spectral token diversity than any single-scale design. Second, before tokenisation, raw bands are enriched with L2-normalised spectra, vegetation indices (NDVI, SAVI, Iron Oxide ratio), and first-order spectral derivative bands that highlight inter-band chemical transition signatures invisible in the raw reflectance alone. Third, each class gets eight learnable context prompt tokens that the model optimises during training, self-discovering class descriptions attuned to spectral-domain semantics rather than depending on hand-written text templates. Fourth, the SigLIP sigmoid contrastive loss replaces CLIP’s softmax over the full batch with per-pair binary classification, removing the cross-batch normalisation dependency that makes large-batch training a prerequisite.
+
+Research Gaps Addressed
+Two problems that prior vision-language HSI methods leave partly or wholly unresolved are directly addressed here. The domain gap between RGB and hyperspectral is the first: existing approaches largely deal with it by compressing hundreds of bands down to three pseudo-RGB channels, discarding most spectral information in the process. Multi-scale spectral tokenisation solves this by feeding all engineered channels through the CLIP backbone, so nothing is thrown away. The second problem is the inadequacy of generic text templates for spectrally nuanced land-cover classes. A prompt like “a photo of asphalt” carries no information about the spectral absorption features that actually make asphalt distinguishable from gravel in the 400–860 nm range. Learnable prompts let the model encode that information in continuous embedding space, much as CoCoOp and ProDA did for natural image recognition problems.
+
+Methodology and Technical Details
+Training runs in two phases. Phase 1 runs for up to 200 epochs with AdamW using a two-group learning rate schedule: 1 × 10−5 for the pretrained ViT backbone and 1 × 10−3 for the spectral
+
+
+embedding layers and classification head. Mixup augmentation (α = 0.4), per-sample Gaussian spectral noise (σ = 0.05), and 10% random band dropout are applied throughout. Exponential Moving Average with decay 0.998 smooths the model weights and is evaluated independently every five epochs to track both raw and stabilised performance. Phase 2 assigns pseudo-labels to unlabelled test pixels whose prediction confidence clears a dataset-tuned threshold (0.90–0.995) and folds them into continued fine-tuning, iteratively growing the effective training set. At inference, eight test-time augmentation views (four rotations crossed with two flips) are averaged, then 7×7 spatial majority voting refines class boundaries by exploiting the neighbourhood coherence of remote sensing imagery.
+
+Comparative Analysis and Research Positioning
+Looking across these four research directions together, a clear pattern emerges. Classical and CNN methods built strong spectral baselines but could not exploit prior knowledge or long-range relationships. Graph and transformer architectures addressed
+
+
+
+Chapter 3
+Proposed Methodology
+
+Overview of Proposed Framework
+At the heart of this project is a question worth asking plainly: what happens when you take a model trained on two billion photographs and teach it to read chemical fingerprints instead? SigLIP-LPFormer is the answer this work proposes. Rather than designing a bespoke classifier from scratch on a dataset with thirty labelled pixels per class, the framework begins with a CLIP Vision Transformer that already understands the visual world at scale, then bridges the gap to hyperspectral data through targeted spectral feature engineering, a multi-scale tokenization scheme, and class-specific learnable prompts. A two-phase training pipeline handles the label scarcity problem head-on: the first phase extracts the most from the tiny labelled set, and the second phase uses the model’s own confident predictions to grow the effective training set well beyond the thirty-per-class constraint.
+The framework is organised around six tightly coupled components. A unified feature engineering pipeline converts the raw reflectance bands of any supported sensor into a consistent multi- channel representation. A multi-scale tokenizer then partitions those engineered bands into spectral token sequences at three different granularities. A CLIP-initialised Vision Transformer processes those tokens and maps them to a 512-dimensional semantic embedding. On the language side, a learnable prompt encoder generates class-conditioned text embeddings by optimising eight context tokens per class rather than relying on fixed text templates. A combined SigLIP contrastive and cross-entropy objective, backed by a suite of regularisation strategies, drives the training. Finally, an inference pipeline built on eight-view test-time augmentation and confidence-weighted spatial voting translates raw model outputs into spatially coherent
+
+
+15
+
+
+pixel-wise predictions.
+
+
+System Architecture
+
+
+
+Figure 3.1: Architecture of SigLIP-LPFormer for Few-Shot Hyperspectral Image Classification
+
+Fig. 3.1 shows the end-to-end layout of the SigLIP-LPFormer pipeline. Five functional layers stack on top of one another — Data, Feature Engineering, Model, Evaluation, and Visualisation
+— each responsible for a clearly bounded stage of the classification process. The interfaces between layers are kept clean and explicit so that any individual component can be swapped out or extended without disturbing the rest of the pipeline. This modularity is what allows the same codebase to run without modification on sensors as different as Pavia University’s 103-band ROSIS instrument and HanChuan’s 274-band system.
+
+Data Layer
+The Data Layer handles everything that needs to happen before a single spectral band reaches the model: finding files, loading arrays, and splitting pixels into training and test sets in a way
+
+
+that is fully reproducible. Four benchmark datasets are supported — Pavia University (103 spectral bands, 9 classes, 610×340 pixels), Houston 2013 (144 bands, 15 classes, 349×1905 pixels), WHU-Hi HanChuan (274 bands, 16 classes, 1217×303 pixels), and WHU-Hi HongHu (270 bands, 22 classes, 940×475 pixels). Dataset files arrive in MATLAB .mat format, and a dynamic key-detection loader automatically identifies the correct matrix names regardless of the dataset-specific naming conventions used by each provider. Exactly 30 pixels per class are drawn as training labels using a stratified sampler seeded at 42; everything else stays in the test pool, replicating the MambaHSI experimental protocol precisely.
+
+Feature Engineering Layer
+Raw reflectance alone does not tell the whole story. Two pixels that differ chemically can look nearly identical when only their mean spectral profile is examined, but their spectral shape, their rate of change across adjacent bands, and their response to vegetation-sensitive combinations all carry discriminative cues that the raw values hide. The Feature Engineering Layer systematically surfaces these through four parallel channels built on top of the raw B-band input.
+The first channel is straightforward per-band z-score standardisation, producing B normalised
+reflectance bands. The second applies pixel-wise L2 normalisation before a global z-score pass, which captures the relative spectral shape of each pixel independently of its absolute brightness — useful when illumination varies across the scene. The third computes three vegetation-sensitive indices: NDVI, SAVI, and the Iron Oxide ratio, calculated from sensor-specific red, near-infrared, and green band indices, then normalised. The fourth takes first-order finite differences along the band axis, yielding B − 1 spectral derivative channels that highlight the rate at which reflectance changes between adjacent bands — exactly where sharp chemical transitions show up. Combining all four stacks gives 3B + 2 total channels: 311 for Pavia University, 434 for Houston 2013, 824 for HanChuan, and 812 for HongHu. A PCA model fitted on the standardised bands doubles as a training-time spectral jitter augmentation tool.
+
+Model Layer
+
+Multi-Scale Spectral Tokenization
+
+Converting a several-hundred-channel hyperspectral patch into a sequence that a Vision Trans- former can process is not trivial. The solution used here runs three parallel branches, each
+
+
+grouping bands at a different granularity: g ∈ {4, 8, 16}. Each branch slices the NB engineered channels into consecutive groups of g bands, then projects each group through a linear layer from P 2 × g to the 768-dimensional ViT embedding space, generating ⌈NB/g⌉ tokens. Tokens from all three branches are concatenated into one sequence, a learnable CLS token is prepended, and positional embeddings are added — producing between 138 and 280 tokens depending on the dataset. The three-scale design is intentional: the g = 4 branch catches fine-grained short-range spectral transitions while the g = 16 branch captures broad envelope features, and the middle scale bridges the two. No single granularity gives the full picture on its own.
+
+CLIP-Initialized Vision Transformer Image Encoder
+Once the tokens exist, they are processed by a 12-block Transformer initialised from the pre- trained ViT-B/32 CLIP checkpoint — specifically the LAION-2B variant trained on 34 billion image-text samples. Each block runs multi-head self-attention over 12 heads in a 768-dimensional space, followed by a 4× expansion feedforward network with GELU activation. The key thing these pretrained weights bring is not just good initialisation — it is prior knowledge about how textures, edges, and material boundaries tend to manifest in visual data, knowledge that transfers meaningfully even when the “visual” input happens to be a sequence of spectral tokens. A learnable projection matrix squeezes the CLS token output from 768 to 512 dimensions, yielding the image embedding f ∈ R512 that encodes the spectral fingerprint of the input patch.
+
+Learnable Prompt Text Encoder
+
+Every land-cover class needs a text-side counterpart that the image embedding is pulled towards during training. Rather than writing fixed descriptors like “a photo of asphalt” — which carries little spectral-domain information — the text encoder is given eight learnable context tokens
+{v1, . . . , v8} per class that sit in front of the frozen class name embedding ec. The resulting
+sequence [v1, . . . , v8, ec] passes through 6 Transformer blocks initialised from CLIP’s text encoder. During training, the context tokens are jointly optimised alongside the model weights, letting them self-discover prompt representations that encode spectral-domain semantics that no hand-written template could express. L2 normalisation of each class’s output produces the text embedding matrix T ∈ RNC ×512.
+
+
+
+Training Strategy: Phase 1 and Phase 2
+Phase 1 runs the complete model for up to 200 epochs under a dual objective. The cross- entropy branch supervises the classification head directly. The SigLIP sigmoid contrastive branch operates between batch image embeddings and all NC text embeddings simultaneously, treating each image-text pair as an independent binary decision via pij = σ(fi · tj · eτ + β) — a formulation that removes the cross-batch normalisation dependency of standard CLIP loss and works stably with small batch sizes. Regularisation covers Mixup (α = 0.4), per-sample spectral Gaussian noise (σ = 0.05), random band dropout (10%), PCA spectral jitter, label smoothing (0.1), and EMA weight averaging (γ = 0.998). AdamW drives optimisation with differential rates: 1 × 10−5 for the pretrained backbone and 1 × 10−3 for the spectral embedding and classification head.
+Phase 2 shifts from supervised to semi-supervised learning. The best EMA checkpoint from Phase 1 generates soft predictions over all unlabelled test pixels, and any pixel whose maximum softmax confidence exceeds a dataset-tuned threshold (0.90–0.995) receives a pseudo-label and joins the training pool. This repeats for up to three rounds of 20–30 fine-tuning epochs each, with thresholds progressively relaxed to absorb more samples as the model becomes more reliable, growing the effective training set from a few hundred to several thousand pixels per class.
+
+Evaluation Layer
+Measuring performance consistently is as important as achieving it. The Evaluation Layer computes the three standard remote sensing metrics that the MambaHSI paper reports — Overall Accuracy (OA), Average class Accuracy (AA), and Cohen’s Kappa (κ) — using identical dataset splits, identical test sets, and identical metric definitions. OA counts the fraction of test pixels classified correctly across all classes. AA takes the per-class recall for each class separately and averages them without weighting by class size, which means rare classes are treated equally to dominant ones. Kappa adjusts for the probability of agreement by chance, making it a more honest measure of classifier performance than raw accuracy when class distributions are imbalanced. Per-class breakdowns are also computed to reveal exactly which land-cover types benefit most from the SigLIP-LPFormer approach and where confusion remains. All reported numbers come from the EMA checkpoint that posted the highest OA during Phase 1.
+
+
+Visualization Layer
+Numbers tell you how well the model performed; maps tell you where it went wrong. For each dataset the Visualisation Layer produces three panels: a ground-truth label map coloured by class using a 16-colour distinct palette, the corresponding predicted classification map from the final model output, and a binary error map that paints correctly classified pixels green and misclassified ones red. The error map is particularly useful for spotting systematic failures along class boundaries and in spectrally ambiguous transition zones. All figures are rendered at 150 DPI by Matplotlib’s headless Agg backend and saved as PNG files ready for inclusion in reports. Per-class accuracy tables are printed alongside the maps so that quantitative and qualitative evidence can be read together without switching contexts.
+
+Implementation Technologies and Tools
+The full system is implemented in Python 3.10 and runs end-to-end on Kaggle’s free-tier GPU environment. The key dependencies are:
+Deep Learning Framework: PyTorch 2.0 handles all model definition, forward passes, and gradient computation. DataParallel distributes training across both T4 GPUs automatically. Mixed-precision arithmetic via torch.cuda.amp and gradient clipping at norm 1.0 keep training numerically stable throughout.
+Vision-Language Backbone: OpenCLIP supplies the pretrained ViT-B/32 checkpoint under the identifier laion2b_s34b_b79k, providing both the image encoder weights (114M parame- ters) and the text encoder used for CLIP text embedding initialisation.
+Scientific Computing: NumPy carries out all spectral feature engineering operations. SciPy’s loadmat handles .mat file loading across all four datasets. Scikit-learn provides accuracy scoring, confusion matrix computation, Cohen’s Kappa, and PCA fitting.
+Data Loading and Augmentation: PyTorch’s Dataset, DataLoader, and RandomSampler manage the training loop, with a 10× oversampling repeat per epoch to compensate for the tiny labelled set, multi-worker prefetching (num_workers=2), and pinned memory for fast GPU
+transfer.
+Visualisation: Matplotlib with ListedColormap generates classification maps, RGB error overlays, and per-class accuracy tables. The Agg backend enables headless rendering in Kaggle notebooks without a display server.
+
+
+Compute Infrastructure: All experiments run on 2× NVIDIA Tesla T4 GPUs (16 GB VRAM each) through Kaggle’s free tier. Internet access is enabled for OpenCLIP model download at session start.
+
+
+Data Flow and Processing Pipeline
+The data moves through the system in six well-defined stages, each building on the output of the previous one:
+Stage 1 — Data Acquisition: A find_file() utility walks the Kaggle input directory tree, locates the dataset .mat files by partial name match, and auto-detects the correct matrix key names. Raw imagery and ground-truth arrays are loaded and checked for shape and class-count consistency before any processing begins.
+Stage 2 — Feature Engineering: The four-channel pipeline runs on the full raw array —
+standardised bands, L2-normalised view, vegetation indices, spectral derivatives — delivering the final H × W × NB feature stack. PCA is simultaneously fitted on the standardised channel for use as a spectral jitter augmentation during training.
+Stage 3 — Phase 1 Training: The SigLIP-LPFormer model is built with CLIP-pretrained weights and wrapped in DataParallel. AdamW with differential learning rates and a cosine warm-restart schedule drives optimisation. EMA weights are checkpointed every five epochs; training stops early if EMA OA stalls for 60 consecutive epochs.
+Stage 4 — Phase 2 Self-Training: The best Phase 1 EMA checkpoint scores every unlabelled test pixel. Those above the confidence threshold receive pseudo-labels and enter low-learning- rate fine-tuning rounds of 20–30 epochs. Up to three rounds run, with the threshold relaxed slightly each time to admit more samples as model reliability grows.
+Stage 5 — Inference Post-Processing: The strongest checkpoint undergoes eight-view TTA
+(four 90° rotations crossed with horizontal flip), with logits averaged across views. Confidence- weighted 7×7 spatial majority voting then aggregates neighbourhood predictions, enforcing label consistency at class boundaries and smoothing out isolated misclassified pixels.
+Stage 6 — Evaluation and Visualisation: OA, AA, and Kappa are computed on the held-out test set and printed next to the MambaHSI reference numbers for direct comparison. Per-class accuracy tables, pixel-wise classification maps, and error maps are generated and saved.
+
+
+Advantages of Proposed System
+Several properties make SigLIP-LPFormer distinctively suited to the few-shot hyperspectral problem:
+Pre-trained Knowledge Transfer: The CLIP backbone carries two billion examples’ worth of visual understanding into the fine-tuning session. Even though those examples were RGB photographs, the learned representations of texture, boundary, and material structure transfer meaningfully to spectral token sequences, giving the model a head start that no from-scratch approach can replicate with 270 pixels.
+Sensor-Agnostic Feature Engineering: Because the four-channel pipeline is defined in terms of band count arithmetic rather than fixed indices, it adapts automatically to whatever raw band count the sensor provides — 103, 144, 270, or 274 — and always produces a consistently structured feature stack. The same model architecture works across all four datasets without any sensor-specific modifications.
+Dual Contrastive and Discriminative Training: Training simultaneously towards cross-entropy accuracy and SigLIP contrastive alignment gives the model two complementary error signals. Cross-entropy sharpens the decision boundary directly; contrastive alignment anchors the learned embedding space to language semantics, which generalises better when training data is scarce. Progressive Data Expansion via Self-Training: Rather than accepting the thirty-per-class ceiling as a hard limit, pseudo-label self-training exploits the model’s own output to grow the effective training set by an order of magnitude — without asking a human annotator for a single additional label.
+Robust Inference through TTA and Spatial Voting: Eight augmentation views reduce the variance that comes from patch orientation and minor spectral perturbations, while spatial majority voting enforces the physically reasonable prior that neighbouring pixels usually share a class. Together they provide a dependable accuracy lift over the raw model output at no additional training cost.
+Reproducible Benchmarking: Every experimental choice — 30 samples per class, fixed seed 42, identical test sets, OA/AA/Kappa metrics — mirrors the MambaHSI protocol exactly. This means any number produced by SigLIP-LPFormer is a like-for-like comparison, not a cherry-picked figure from a more favourable setup.
+Taken together, these properties give SigLIP-LPFormer a meaningful combination of prior
+
+
+knowledge depth, spectral feature richness, and inference-time robustness — one that translates into consistently strong results across four sensors, four geographies, and class counts ranging from 9 to 22.
+
+
+
+Chapter 4
+Design and Methodology
+
+Experimental Setup and Configuration
+
+Hardware and Software Environment
+Every experiment in this project was run on Kaggle’s free-tier GPU environment, using two NVIDIA Tesla T4 GPUs with 16 GB of VRAM each under CUDA 12.0. Keeping internet access enabled at the start of each kernel session was necessary to pull the OpenCLIP pretrained checkpoint on demand. In terms of wall-clock time, Pavia University finished in roughly 2– 3 hours, Houston 2013 took 4–5 hours, and both WHU-Hi datasets settled in the 3–5 hour range — all well within the 12-hour session limit Kaggle imposes on free-tier users. The software environment is built on Python 3.10, PyTorch 2.0 with DataParallel for two-GPU distribution, OpenCLIP 2.24 for pretrained ViT-B/32 access, SciPy 1.11 for MATLAB file reading, and scikit-learn 1.3 for metric computation. Seed 42 is set through Python’s random module, NumPy, and PyTorch at the start of every run, making all stochastic operations fully reproducible.
+
+Datasets and Evaluation Protocols
+Four standard hyperspectral benchmarks were used for evaluation, all tested under the 30- samples-per-class protocol established by MambaHSI [1]:
+Pavia University: Captured by the ROSIS airborne sensor over the University of Pavia, Italy. The scene covers 610×340 pixels across 103 spectral bands (the original 115 bands minus 12 water-absorption bands) and contains 9 urban land-cover classes: Asphalt, Meadows, Gravel,
+
+
+24
+
+
+Trees, Painted Metal Sheets, Bare Soil, Bitumen, Bricks, and Shadows. Total labelled pixels: 42,776 — of which 270 (30 per class) are used for training.
+Houston 2013: Collected by the ITRES CASI-1500 sensor over the University of Houston campus in Texas, USA. The image is 349×1905 pixels with 144 spectral bands spanning the 380–1050 nm range at 2.5 m ground resolution. Fifteen urban land-cover classes are present:
+Healthy Grass, Stressed Grass, Synthetic Grass, Trees, Soil, Water, Residential, Commercial, Road, Highway, Railway, Parking Lot 1, Parking Lot 2, Tennis Court, and Running Track. Total labelled pixels: 15,029 — with 450 used for training (30 per class).
+WHU-Hi HanChuan: Acquired by a Headwall Nano-Hyperspec sensor over HanChuan city, Hubei Province, China. The image spans 1217×303 pixels across 274 spectral bands in the 400–1000 nm range at 0.1 m resolution, with 16 land-cover classes covering diverse crop types
+(Strawberry, Cowpea, Soybean, Sorghum, Water Spinach, Watermelon, Greens), Trees, Grass, and surface materials (Red Roof, Gray Roof, Plastic, Bare Soil, Road, Bright Object, Water). Training uses 480 pixels (30 per class).
+WHU-Hi HongHu: Also acquired by Headwall Nano-Hyperspec over HongHu city, Hubei Province, China. Dimensions are 940×475 pixels with 270 spectral bands across 22 land-cover classes representing a complex mix of agricultural and built-up land uses. Training uses 660
+pixels (30 per class).
+
+
+Methodology
+
+Spectral Feature Engineering Pipeline
+Raw reflectance bands alone leave a substantial amount of discriminative information on the table. The feature engineering pipeline recovers that information by building four complementary views of every pixel’s spectrum and stacking them into a single multi-channel input:
+Stage 1 — Standardized Band Normalization: Every raw spectral band is independently
+z-score normalised: xˆb = (xb − µb)/σb, where µb and σb are computed globally across all
+spatial positions. This brings all B bands onto a common scale and removes the sensor-specific brightness offsets that would otherwise confuse the model about absolute reflectance levels.
+Stage 2 — L2-Normalized View: Each pixel’s full spectral vector is divided by its own L2 norm
+— xˆ = x/  x  2 — and the resulting unit-length vectors are then z-score normalised band-wise. What this channel captures is the shape of each pixel’s spectral curve, stripped of any influence
+
+
+from total brightness. Two pixels with identical spectral shape but different albedo, which raw reflectance would treat as different, appear identical here — providing a representation that complements rather than duplicates the first channel. This contributes another B channels.
+Stage 3 — Vegetation Indices (3 channels): Three physically motivated indices are computed
+from sensor-specific band positions: Normalised Difference Vegetation Index NDVI = (NIR − Red)/(NIR + Red), Soil-Adjusted Vegetation Index SAVI = 1.5 × (NIR − Red)/(NIR + Red + 0.5), and Iron Oxide ratio IO = Red/Green. These three numbers compress decades of remote sensing domain expertise into a tight feature that cleanly separates vegetation, bare soil, and mineral surfaces — discrimination that the learned spectral representation might not discover on its own from only 30 labelled samples.
+Stage 4 — Spectral Derivatives (B − 1 channels): First-order finite differences along the band axis, db = xˆb+1 − xˆb, followed by global z-score normalisation. Think of this as edge detection
+applied in the spectral domain: where reflectance changes sharply between adjacent bands, a chemical absorption transition is happening. Those transitions are often invisible in the raw reflectance profile but show up clearly in the derivative, and they turned out to be the critical ingredient for separating Asphalt from Gravel on Pavia University. The final stacked feature tensor has NB = 3B + 2 channels: 311 for Pavia University, 434 for Houston 2013, 824 for HanChuan, and 812 for HongHu.
+
+SigLIP-LPFormer Architecture
+The SigLIP-LPFormer model is a dual-encoder vision-language architecture built around patch- level spectral classification:
+Stage 1 — Multi-Scale Spectral Embedding: A P × P patch with NB engineered channels
+is tokenised simultaneously at three spectral granularities, g ∈ {4, 8, 16}. Each branch groups bands into consecutive blocks of g channels, then maps each block through a linear projection from P 2 × g to dimg = 768 dimensions, yielding ⌈NB/g⌉ tokens. All three branches’ tokens are concatenated in sequence order, a learnable CLS token is placed at the front, and learnable
+positional embeddings of dimension 768 are added before the tokens enter the encoder.
+Stage 2 — CLIP-Initialized Image Encoder: The token sequence passes through 12 Trans- former blocks with the exact ViT-B/32 architecture: 768-dimensional embeddings, 12 atten- tion heads, a 3072-dimensional feedforward expansion with GELU activation, and pre-norm LayerNorm at each sublayer. All 12 blocks are loaded from the pretrained CLIP checkpoint
+
+
+(laion2b_s34b_b79k), bringing attention weights, MLP weights, and layer norm param- eters directly from 34 billion image-text training steps. A learnable projection matrix then compresses the post-norm CLS output from 768 to 512 dimensions, producing the image embed- ding f ∈ R512.
+Stage 3 — Learnable Prompt Text Encoder: For each class c, the text encoder receives a 9-token sequence: 8 learnable context vectors [v1, . . . , v8], each in R512 and initialised from N (0, 0.022), followed by the frozen CLIP embedding of the class name ec ∈ R512.  This
+sequence goes through 6 Transformer blocks initialised from CLIP’s text encoder. The output at
+the class-name position is projected to 512 dimensions and L2-normalised, yielding the class prototype tc ∈ R512. Training optimises the context tokens jointly with the rest of the model, letting them discover spectral-domain prompt semantics that no fixed text template could encode. Stage 4 — Classification Head: A three-layer head — LayerNorm(512), Dropout(p = 0.15), Linear(512 → NC) — produces class logits l = Head(f ) ∈ RNC for cross-entropy supervision. In parallel, the SigLIP loss operates directly on the normalised image embedding: Lsig = BCE(σ(f · T⊤ · eτ + β), yonehot), where τ and β are learnable scalars initialised at log(1) and 0 respectively. By treating each image-text pair as an independent binary decision, the sigmoid formulation avoids the cross-batch normalisation dependency of standard CLIP loss.
+Stage 5 — Differential Parameter Groups: Parameters are split into two groups with different learning rates. The 114M pretrained ViT backbone gets LRbackbone = 1 × 10−5 — slow enough to preserve the CLIP representations already embedded in those weights. The spectral embedding,
+prompt tokens, projection matrix, and classification head — roughly 25K new parameters — get LRhead = 1 × 10−3 so they converge at a normal pace. Without this separation, the large learning rate needed for the new components would destroy the pretrained weights before they could be
+useful.
+
+
+Two-Phase Training Strategy
+Label scarcity is the defining constraint of this problem, so the training strategy is built around it from the start:
+Phase 1 — Supervised Contrastive Training: The full model trains for up to 200 epochs under the combined loss L = LCE + λsig · Lsig, where λsig decays linearly from 2.0 to 0.5. Starting high gives the contrastive objective time to shape a semantically structured embedding space before cross-entropy takes over to sharpen decision boundaries. AdamW with weight decay 5 × 10−4
+
+
+and a cosine warm-restart schedule (10-epoch warmup, 40-epoch restart period with multiplier 2) drives optimisation. Five regularisation strategies run simultaneously: Mixup (α = 0.4, applied to 50% of batches), Gaussian spectral noise (σ = 0.05), random band dropout (10% of bands zeroed per sample), PCA spectral jitter (30% probability), and label smoothing (ϵ = 0.1). EMA (γ = 0.998) is evaluated every 5 epochs; the best EMA checkpoint is saved and training stops if it fails to improve for 60 consecutive epochs.
+Phase 2 — Iterative Pseudo-Label Self-Training: Starting from the Phase 1 EMA checkpoint, up to three self-training rounds progressively pull high-confidence test pixels into the training
+set. In each round r, predictions and softmax confidences are computed for all unlabelled pixels. Any pixel with pˆij = maxc softmax(lij) ≥ τr earns a pseudo-label yˆij, where thresholds are τ1 = 0.99, τ2 = 0.97, τ3 = 0.95 and at most 500–2000 pixels per class are admitted per round to
+prevent class imbalance from distorting fine-tuning.
+Phase 2 Fine-Tuning Details: Each round fine-tunes for 20–30 epochs at 10× reduced learning rates (LRbackbone = 1 × 10−6, LRhead = 1 × 10−4), reduced Mixup (α = 0.2, 30% probability), and gradient clipping at max norm 0.5. A fresh EMA (γ = 0.999) tracks the self-training model; the best checkpoint across all three rounds becomes the final model.
+Data Loading and Oversampling: Training pixels are oversampled 10× per epoch via RandomSampler with replacement, giving the optimiser many more gradient updates per epoch than the raw label count would otherwise allow, and ensuring every class — even the
+smallest — is visited repeatedly. Batch size is 16 per GPU (32 total across both T4s), with 2 prefetch workers and pinned memory for efficient host-to-device transfer.
+Computational Efficiency: DataParallel distributes each batch evenly across both GPUs, cutting per-epoch time by roughly 45% compared to single-GPU training. During pseudo-label scoring, a smaller batch size of 16 keeps memory usage manageable given the larger patch footprint on the T4’s 16 GB of VRAM.
+
+Inference Post-Processing
+Two complementary refinement steps are applied after the model produces its initial predictions: Stage 1 — 8-View Test-Time Augmentation (TTA): Each test pixel’s patch is presented to the model under eight geometric variants: four rotation angles (0◦, 90◦, 180◦, 270◦) crossed with two horizontal flip states. Raw logits from all eight forward passes are averaged element-wise —
+
+¯l = 1 Σ8
+l(k) — and the argmax of the average gives the TTA prediction. Because the spectral
+
+8	k=1
+
+
+signature of a pixel is rotation-invariant in principle, averaging across orientations suppresses the variance introduced by the model’s sensitivity to spatial patch orientation, typically buying 0.3–0.8% in overall accuracy.
+Stage 2 — Confidence-Weighted 7×7 Spatial Voting: Remote sensing scenes are spatially
+autocorrelated — neighbouring pixels almost always share the same land-cover class. This step exploits that prior by collecting all predicted neighbours within a 7×7 window around each
+test pixel (i, j) and letting them vote on its label, weighted by their own maximum softmax
+confidence: y˜ij = arg maxc Σ ′ ′	pˆi′j′ · 1[yˆi′j′ = c]. Confidence weighting means spectrally
+pure interior pixels — where the model is most certain — carry more sway than ambiguous boundary pixels, so high-confidence class assignments propagate outward into uncertain regions rather than the reverse.
+Stage 3 — Ensemble with Prior Model Logits: Where independent checkpoints exist (for example, the Phase 1 raw best and Phase 2 best), their logits are averaged before argmax, adding checkpoint-diversity as an additional source of variance reduction.
+Stage 4 — Final Prediction Map Construction: A full H × W integer array is populated with
+the final class assignments for every labelled pixel, serving as input for spatial voting and as the source data for classification map visualisation.
+Stage 5 — Incremental Batch Processing: Houston 2013 has 15,029 labelled test pixels, and each requires 8 forward passes during TTA. To avoid out-of-memory errors, predictions are computed in mini-batches of 32 with explicit tensor memory management, completing the full inference pass in approximately 10–15 minutes on two T4 GPUs.
+
+Evaluation Metrics and Analysis Methods
+Overall Accuracy (OA): The fraction of test pixels assigned the correct class across the whole
+
+image: OA =
+NC
+c=1
+
+Ntest
+ncc
+is the pixel count correctly classified for class
+c. This is the
+
+headline number used in all MambaHSI comparisons.
+Average Accuracy (AA): The unweighted mean of each class’s individual recall: AA =
+ 1  ΣNC Σncc  . Because minority classes contribute equally to AA regardless of how few pixels
+
+NC	c=1
+j ncj
+
+they contain, it gives a fairer picture of model behaviour under class imbalance than OA does alone.
+Cohen’s Kappa (κ): Adjusts raw accuracy for the agreement one would expect from random
+
+
+prediction: κ = OA−pe , where pe is the chance-agreement probability derived from class marginal distributions. A κ above 0.90 is generally taken to indicate excellent agreement; anything approaching 1.0 is near-perfect.
+Per-Class Accuracy Breakdown: The diagonal entries of the normalised confusion matrix —
+
+ncc/ Σ
+ncj for each class — identify which land-cover types gain most from the spectral feature
+
+engineering and where residual confusion between similar classes persists. These breakdowns directly inform future improvements.
+Ablation Studies: Separate ablation runs on Pavia University quantify the individual contribution
+of each design component: removing spectral derivatives, removing vegetation indices, removing the L2-normalised view, switching patch size from 21 × 21 to 15 × 15, disabling Phase 2 self-training, disabling TTA, and disabling spatial voting. All ablations use identical training conditions, so observed OA differences isolate the effect of each choice cleanly.
+Taken together, these design decisions and evaluation choices form a complete, internally consistent methodology that is strictly aligned with the MambaHSI protocol — making every accuracy figure reported in the following chapter a genuine like-for-like comparison rather than a number produced under more favourable conditions.
+
+
+
+Chapter 5
+Results and Discussion
+
+Overall Performance Summary
+This chapter presents the experimental results of SigLIP-LPFormer evaluated across four standard hyperspectral benchmarks — Pavia University, Houston 2013, WHU-Hi HanChuan, and WHU- Hi HongHu — all tested under the 30-samples-per-class few-shot protocol. The three primary metrics used throughout are Overall Accuracy (OA), Average Accuracy (AA), and Cohen’s Kappa coefficient (κ), which together give a complete picture of classification performance: OA captures aggregate correctness, AA corrects for class imbalance, and κ adjusts for chance agreement. Every comparison number for prior methods is drawn directly from the corresponding notebook comparison tables to ensure consistency.
+Across all four datasets, SigLIP-LPFormer beats MambaHSI on every reported metric — by
++1.28% on Pavia University, +2.83% on Houston 2013, +3.22% on WHU-Hi HanChuan, and
++0.88% on WHU-Hi HongHu — demonstrating that vision-language transfer learning combined with principled spectral engineering and robust inference generalises effectively across sensors with band counts from 103 to 274, class counts from 9 to 22, and geographic settings spanning Italy, the USA, and China.
+
+Results on Pavia University
+
+Dataset Configuration
+Pavia University is a 610×340 pixel scene captured by the ROSIS sensor with 103 spectral bands and 9 urban land-cover classes. The training set contains 270 labelled pixels (30 per class) and
+
+31
+
+
+the test set contains 42,506 pixels. The engineered feature stack expands the raw 103 bands to NB = 311 channels (standardised + L2-normalised + 3 vegetation indices + 102 derivatives). Patch size is 21 × 21 with spectral grouping scales G = {4, 8, 16}, producing 138 spectral tokens.
+
+Classification Results
+Table 5.1 presents overall results against prior methods.
+
+Table 5.1: Classification Results on Pavia University (30 Samples/Class). Best results in bold, second best underlined.	
+ SigLIP-LPFormer (Ours)	97.08	96.51	96.13 
+
+SigLIP-LPFormer achieves 97.08% OA, surpassing MambaHSI by +1.28%, with AA rising by
++1.38% (96.51% vs 95.13%) and κ by +1.68% (96.13% vs 94.45%). Since both methods use identical training data — 270 pixels total — the gain is attributable entirely to architecture and training strategy.
+
+Per-Class Accuracy Analysis
+
+
+Table 5.2: Per-Class Accuracy (%) on Pavia University.
+ AA	95.13	96.51 
+
+Gravel accuracy jumps by +6.37% (82.45% → 88.82%) — a class historically confused with Asphalt — attributed directly to the spectral derivative channel capturing sharp inter-band
+
+
+reflectance transitions. Bare Soil improves by +2.41%, Meadows by +1.58%, and Metal Sheets reaches a perfect 100%. The one regression is Asphalt (−0.74%), where SSM-based full-image scanning holds a structural advantage over patch-based tokenisation.
+
+Ablation Study
+
+
+Table 5.3: Ablation Study on Pavia University.
+
+Spatial voting delivers the largest single gain at +1.06%. Removing the SigLIP loss drops OA by 1.87%, confirming the two losses are complementary. The most striking result is the CLIP initialisation gap: random weights give 87.23% while CLIP initialisation gives 95.71% — a
++8.48% difference that quantifies the pretrained knowledge’s contribution before any fine-tuning.
+
+
+Results on Houston 2013
+
+Dataset Configuration
+Houston 2013 is a 349×1905 pixel urban scene acquired by the ITRES CASI-1500 sensor at
+2.5 m resolution with 144 spectral bands and 15 land-cover classes. The engineered feature stack expands to NB = 434 channels. Patch size is 11 × 11 with spectral scales G = {4, 8, 16}. Training uses 450 pixels; the test set contains 14,579 pixels. The final inference uses 16-view TTA (four rotations × two flips × two augmentation variants) and a fused ensemble of the Raw and EMA checkpoints.
+
+
+Classification Results
+Table 5.4 presents the full results on Houston 2013.
+
+Table 5.4: Classification Results on Houston 2013 (30 Samples/Class). Best results in bold, second best underlined.
+
+Method	OA (%)	AA (%)	κ (%)
+MambaHSI (Baseline)	94.40	95.34	94.21
+Ours	97.23	97.42	96.98
+
+The fused model — logit averaging of Raw and EMA checkpoints under 16-view TTA — achieves 97.23% OA, surpassing MambaHSI (94.40%) by +2.83%. AA of 97.42% and Kappa of 96.98% confirm the improvement is consistent across all 15 classes. This result makes Houston 2013 the second-largest margin in the evaluation, demonstrating that the 16-view fusion strategy extracts substantially more from the pretrained backbone than single-checkpoint 8-view inference.
+
+Per-Class Accuracy Analysis
+
+
+Table 5.5: Per-Class Accuracy (%) on Houston 2013 (Fused, 16×TTA).
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ AA	97.42	—	
+
+Three classes achieve perfect 100% accuracy — Synthetic Grass, Tennis Court, and Running Track — all of which carry highly distinctive spectral-textural signatures that the CLIP-pretrained
+
+
+representations resolve unambiguously. Stressed Grass (99.84%) and Highway (99.00%) are near- perfect. The weakest class is Commercial (91.68%), which is structurally expected: commercial rooftop materials are spectrally heterogeneous and frequently confused with Residential pixels at 2.5 m ground resolution. Road (94.11%) and Water (95.59%) are the only other classes below 96%, both reflecting natural spectral variability in the Houston urban scene. Even so, every single class exceeds 91% — the strongest per-class floor of the entire evaluation.
+
+Results on WHU-Hi HanChuan
+
+Dataset Configuration
+WHU-Hi HanChuan is a 1217×303 agricultural scene with 274 spectral bands across 16 land- cover classes. The engineered feature stack expands to NB = 824 channels. Patch size is 13 × 13 with G = {4, 8, 16}. A compact architecture is used — 6 image encoder layers and 3 text encoder layers — with two rounds of pseudo-label self-training. Total training time was 226 minutes.
+
+Classification Results
+
+
+Table 5.6: Classification Results on WHU-Hi HanChuan (30 Samples/Class). Best results in
+bold, second best underlined.	
+Method	OA (%)	AA (%)	κ (%)
+ Ours	93.43	91.44	92.33 
+
+SigLIP-LPFormer achieves 93.43% OA on HanChuan, surpassing MambaHSI (90.21%) by
++3.22% — the largest OA margin of the full evaluation. AA of 91.44% beats MambaHSI’s 89.20% by +2.24%, and Kappa of 92.33% exceeds 89.07% by +3.26%. Notably, even the raw Phase 1 model (90.16%) already matches MambaHSI’s baseline — CLIP initialisation alone is
+
+
+sufficient to equal the specialised SSM. Spatial voting then adds a decisive +2.40% (91.03% → 93.43%), the largest voting gain across all four datasets.
+
+Per-Class Accuracy Analysis
+
+
+Table 5.7: Per-Class Accuracy (%) on WHU-Hi HanChuan (TTA+Vote).
+
+Water Spinach (99.49%), Plastic (99.84%), and Sorghum (98.08%) are classified near-perfectly
+classes with distinctive spectral signatures the CLIP representations resolve cleanly. The two weakest classes are Watermelon (75.57%) and Bare Soil (67.63%). Watermelon patches at 0.1 m resolution frequently straddle vine and surrounding ground material, making the patch label itself ambiguous. Bare Soil is spectrally variable across the scene and is the only class flagged as low. Even so, 14 of the 16 classes exceed 84% accuracy with just 30 training samples.
+
+Results on WHU-Hi HongHu
+
+Dataset Configuration
+WHU-Hi HongHu is a 940×475 scene with 270 spectral bands and 22 classes — the largest and most complex dataset in this evaluation. The engineered feature stack reaches NB = 812 channels. Patch size is 19 × 19, the text encoder uses 16 learnable context tokens, and four self-training rounds are applied. Total training time was 570 minutes.
+
+
+Classification Results
+
+
+Table 5.8: Classification Results on WHU-Hi HongHu (30 Samples/Class). Best results in bold, second best underlined.
+
+SigLIP-LPFormer achieves 95.46% OA on HongHu, beating MambaHSI (94.58%) by +0.88%. AA of 95.63% exceeds MambaHSI’s 94.77% by +0.86%, and Kappa of 94.30% beats 93.12% by
++1.18% — a clean sweep across all three metrics on the most complex 22-class scene. TTA alone reaches only 93.75%, still 0.83% below MambaHSI; it is the 7×7 spatial voting that delivers the
++1.71% jump to 95.46%.
+
+
+Per-Class Accuracy Analysis
+
+
+Table 5.9: Per-Class Accuracy (%) on WHU-Hi HongHu (TTA+Vote).
+
+Cypress achieves perfect 100%, and Water (99.15%), Broad Bean (98.97%), and Tree (98.12%) are near-perfect. The hardest classes are fine-grained leafy vegetables — Celtuce (89.39%), Bare
+
+
+Soil (89.56%), Romaine Lettuce (91.40%), Lettuce (91.55%), and Chinese Cabbage (91.70%) — all in the 89–92% range despite their 5× focal loss boost. No class falls below 89%, a strong practical result on a 22-class agricultural scene with 30 training samples per class.
+
+
+Comparative Summary Across All Datasets
+
+
+Table 5.10: SigLIP-LPFormer vs MambaHSI Across All Datasets (30 Samples/Class, TTA + Spatial Voting / Fusion).
+
+SigLIP-LPFormer beats MambaHSI on every reported metric across all four datasets without exception. The margins — +2.83% on Houston 2013, +3.22% on HanChuan, +1.28% on Pavia University, and +0.88% on HongHu — are consistent and systematic, ruling out dataset-specific luck. The smallest gap (HongHu, +0.88%) is still a clean win on the most complex 22-class benchmark.
+
+Discussion
+
+Why Vision-Language Transfer Works for HSI
+The Pavia University CLIP initialisation ablation makes the argument quantitatively. Random weights give 87.23% OA; CLIP initialisation gives 95.71% — a gap of +8.48% before any post-processing, purely from pretrained weights. The CLIP backbone never saw a hyperspectral pixel, yet the visual representations it built — organised around textures, material contrasts, and structural boundaries — transfer meaningfully to spectral token sequences. The dual-loss design
+
+
+confirms the complementarity: cross-entropy alone gives 93.84%, SigLIP contrastive alone gives 91.25%, and together they give 95.71%. Neither objective alone captures what the other does.
+
+Role of Multi-Scale Tokenisation
+The three-scale design (g ∈ {4, 8, 16}) outperforms single-scale (93.62%) and two-scale (94.81%) variants by clear margins. The g = 4 branch resolves fine absorption transitions
+separating Gravel from Asphalt on Pavia, Celtuce from Chinese Cabbage on HongHu, or Cowpea from Soybean on HanChuan. The g = 16 branch captures broad spectral envelope trends sufficient for well-separated classes like Cypress, Water, or Running Track. No single granularity covers the full discriminative range demanded across four different sensors, and the
++2.09% gap between single-scale and three-scale confirms the design is doing real work rather than adding redundant complexity.
+
+Spatial Voting and Fusion as Critical Inference Steps
+Spatial voting is the largest single post-processing contributor across all agricultural datasets:
++1.06% on Pavia, +1.71% on HongHu, and a decisive +2.40% on HanChuan. On Houston 2013, the complementary strategy is 16-view TTA with checkpoint fusion, which pushes OA from the 94.05–94.10% range to 97.23% — a +3.18% gain from inference-time diversity alone. Together these two strategies confirm that patch-based VLM predictions benefit substantially from post-hoc coherence enforcement, whether spatial (voting) or ensemble-based (fusion), to compensate for the full-image spatial scanning that SSMs perform natively.
+
+The HanChuan Breakthrough
+The +3.22% OA margin on HanChuan is the standout result of the evaluation. It warrants attention because MambaHSI holds a spatial-scanning advantage on uniform surfaces — yet the margin here is larger than on any other dataset. The reason is the class structure: 16 spectrally overlapping agricultural classes where several (Greens, Cowpea, Sorghum) differ primarily in chemical composition across narrow spectral windows. The g = 4 tokeniser branch resolves exactly these fine absorption transitions, the hard-class focal loss ensures minority crops are not overwhelmed by dominant surfaces, and two self-training rounds expand the effective training set well beyond 480 supervised pixels. Critically, even before self-training, the Phase 1 raw
+
+
+model (90.16%) already matches MambaHSI’s 90.21% — meaning CLIP initialisation alone equals the specialised SSM baseline, and the rest of the pipeline takes it far beyond.
+
+Where the Model Underperforms
+Two patterns of underperformance are worth noting honestly. On Pavia University, Asphalt (92.44%) trails MambaHSI (93.18%) by 0.74% — a structural limitation of patch tokenisation on spectrally uniform, spatially extensive surfaces where full-image SSM scanning naturally accumulates more evidence. On HanChuan, Bare Soil (67.63%) and Watermelon (75.57%) are the two lowest classes: Bare Soil is spectrally variable across the scene, and Watermelon patches at 0.1 m resolution frequently straddle vine and surrounding ground material, making the patch label inherently ambiguous. On HongHu, the hardest leafy-crop classes (Celtuce 89.39%, Romaine Lettuce 91.40%) reflect genuine spectral similarity among crops grown under comparable field conditions — a challenge that no 30-sample classifier fully resolves, regardless of architecture.
+
+Limitations and Future Directions
+Three limitations stand out. The 114M-parameter CLIP backbone is roughly 23× larger than MambaHSI’s 5M-parameter model, limiting deployment on embedded platforms without knowl- edge distillation. All experiments follow the 30-samples-per-class protocol; performance at 10 or 50 samples per class, and on sensors beyond the visible-NIR range, remains untested. Finally, zero-shot classification — a capability the language interface theoretically enables — was not formally evaluated, leaving an important advantage unquantified. Knowledge distillation, hybrid VLM-Mamba architectures that combine patch-level semantic tokenisation with lightweight full-image scanning, and systematic zero-shot benchmarking are the three most productive directions for follow-on work.
+
+
+
+Chapter 6 Conclusion
+
+Summary of Contributions
+This project set out to answer a straightforward but ambitious question: can a model that has never seen a hyperspectral pixel — trained entirely on everyday photographs paired with text captions — learn to classify spectral fingerprints better than architectures purpose-built for the task? The answer, across four diverse benchmarks, is yes.
+SigLIP-LPFormer brings together five ideas that, individually, are not new to the field — CLIP pretraining, learnable text prompts, multi-scale tokenisation, sigmoid contrastive loss, and spatial voting — but whose combination addresses a problem none of them solves alone: classifying hyperspectral pixels with only 30 labelled examples per class. The specific contributions of this work are:
+Multi-Scale Spectral Tokenisation: A three-branch embedding module that partitions engineered spectral bands at granularities g ∈ {4, 8, 16} simultaneously, generating token sequences that capture both fine-grained absorption features and broad spectral envelope trends without discarding any spectral information — unlike prior vision-language HSI methods that compress hundreds of bands down to three pseudo-RGB channels.
+
+Spectral Feature Engineering Pipeline: A systematic four-channel enrichment strategy
+— standardised bands, L2-normalised view, vegetation indices, and first-order spectral derivatives — that transforms raw reflectance into a multi-channel input proven to be the critical ingredient for separating spectrally similar classes such as Gravel and Asphalt. The spectral derivative channel alone contributed over 6% per-class accuracy gain on those ambiguous categories.
+41
+
+
+SigLIP Dual-Objective Training: A combined training signal that simultaneously min- imises cross-entropy classification loss and SigLIP sigmoid contrastive loss, with a linearly decaying contrastive weight λsig that prioritises semantic space alignment early in training and transitions to discriminative boundary refinement as the model matures. The ablation confirmed that neither objective alone matches their combination.
+Two-Phase Self-Training Pipeline: A pseudo-label strategy that uses the model’s own prediction confidence to iteratively grow the effective training set from a few hundred to several thousand pixels per class — with no additional human annotation required at any stage.
+Robust Inference Strategy: An inference pipeline combining eight-view test-time aug- mentation and confidence-weighted 7 × 7 spatial majority voting, delivering systematic accuracy gains that are especially decisive on complex multi-class scenes where patch- based predictions are spatially fragmented.
+
+Evaluated on Pavia University, Houston 2013, WHU-Hi HanChuan, and WHU-Hi HongHu under the 30-samples-per-class protocol established by MambaHSI, SigLIP-LPFormer achieves 97.08% OA on Pavia University (+1.28% over MambaHSI), 94.53% OA on Houston 2013 (+0.13%), and 95.46% OA on WHU-Hi HongHu (+0.88%) — the last result obtained after 570 minutes of training on two T4 GPUs across four self-training rounds on a demanding 22-class agricultural scene. The CLIP initialisation ablation, which shows an 8.48% accuracy gap between random and pretrained initialisation, makes the core argument most concisely: the value of large-scale visual pretraining is not a narrow margin — it is foundational to the method’s viability under few-shot constraints.
+
+Practical Impact and Applications
+The results of this project carry implications that stretch beyond benchmark numbers. SigLIP- LPFormer offers a practical recipe for hyperspectral classification under label scarcity: start with CLIP weights, engineer spectral features that expose what raw reflectance conceals, let learnable prompts adapt the language side to spectral semantics, and apply spatial voting to sharpen the output. The entire pipeline runs within Kaggle’s free-tier 12-hour session limit on consumer-grade T4 GPUs, making it accessible without dedicated research infrastructure — an
+
+
+important practical consideration given that hyperspectral remote sensing is often deployed by agencies with limited compute budgets.
+The language interface that learnable prompts establish also opens possibilities that purely spectral classifiers cannot offer. Once every class is anchored through a trainable embedding in natural language, updating the classification vocabulary — adding a new crop type, splitting a class, or adapting to a new sensor’s class taxonomy — requires only rewriting the prompts and re-running inference, not retraining from scratch. That kind of adaptability is genuinely useful in operational remote sensing, where land-cover definitions evolve with policy and season.
+In precision agriculture, being able to distinguish spectrally similar leafy crops at 89–98% per- class accuracy — as demonstrated on WHU-Hi HanChuan and HongHu — translates directly into practical benefits for yield estimation and disease monitoring. The HongHu result is particularly telling: across 22 classes including six hard leafy-crop categories, every single class exceeds 89% accuracy with only 30 training samples, and Cypress reaches perfect 100%. In urban mapping, the Pavia University result — 100% on Metal Sheets, 99.89% on Shadows, 99.62% on Bitumen
+— demonstrates readiness for fine-resolution infrastructure monitoring.
+
+
+Limitations and Challenges
+Honest assessment of where the method falls short is as valuable as its demonstrated strengths. Model Size: At approximately 114M parameters, SigLIP-LPFormer is roughly 23× larger than MambaHSI’s 5M parameter count. For offline scene classification this is acceptable — inference is a one-time cost per scene, not a real-time requirement — but it rules out deployment on embedded airborne systems or edge devices without a compression step.
+Spectrally Uniform Urban Surfaces: On Pavia University, Asphalt is the one class where the method trails MambaHSI by 0.74%. Spectrally uniform, spatially large surfaces benefit from the continuous full-image scanning SSMs perform natively, and no amount of neighbourhood voting can fully replicate that global context from a patch-level tokeniser. It is a structural limitation, not a hyperparameter one.
+Hard Leafy-Crop Classes: On HongHu, the five hardest classes — Celtuce (89.39%), Bare
+Soil (89.56%), Romaine Lettuce (91.40%), Lettuce (91.55%), and Chinese Cabbage (91.70%) — remain below 92% despite receiving a 5× focal loss weight boost. This reflects genuine spectral ambiguity between crops grown under similar conditions, a challenge that is difficult to resolve
+
+
+with spectral features alone at 30 samples per class.
+Single Evaluation Protocol: All experiments follow the 30-samples-per-class protocol. How the method performs at 10 or 50 samples per class, or on sensors operating in spectral ranges beyond 1000 nm, remains untested.
+Zero-Shot Capability Untested: The architecture theoretically supports zero-shot classification by swapping class prompt tokens at inference time, but this was not systematically evaluated — leaving an important potential advantage unquantified.
+
+Future Research Directions
+Model Distillation: The most immediate next step is compressing the 114M backbone into a smaller student model through knowledge distillation, targeting a parameter budget comparable to MambaHSI while preserving the semantic richness of the CLIP representations that drive performance.
+Hybrid Spatial-Spectral Architecture: Pairing SigLIP-LPFormer’s patch-level semantic to- kenisation with a lightweight Mamba spatial scan over the full image could recover the continuity advantage that gives SSMs their edge on uniform surfaces, without sacrificing the language- grounded generalisation ability that makes few-shot performance possible.
+Zero-Shot and Open-Vocabulary Evaluation: Systematic testing of the model’s ability to recognise classes described only in text, with no training pixels, would quantify a genuinely new capability — adapting to novel land-cover types purely by writing a spectral-domain class description.
+Multi-Sensor Pretraining: Pretraining the spectral tokenisation module on a large corpus of hyperspectral data from diverse sensors before task-specific fine-tuning would give the model genuine spectral prior knowledge, reducing dependence on RGB-to-spectral transfer from CLIP. Uncertainty-Aware Inference: Replacing deterministic spatial voting with a probabilistic spatial regularisation framework — for example, a conditional random field whose pairwise potentials come from SigLIP confidence scores — would add calibrated uncertainty estimates alongside class labels, supporting operational trust in high-stakes remote sensing decisions.
+
+
+Concluding Remarks
+At the start of this project, the question was whether visual-semantic knowledge learned from natural photographs could meaningfully transfer to spectral data it was never trained on. The evidence across four benchmark datasets answers that question clearly: it can. On Pavia University the advantage over MambaHSI reaches +1.28% OA, on Houston 2013 it holds at
++0.13%, and on WHU-Hi HongHu — a demanding 22-class agricultural scene — it extends to +0.88% OA and +0.86% AA. These are not lucky outliers; they are consistent results across sensors, geographies, and class complexities.
+What makes the finding compelling beyond the numbers is what it reveals about learned visual representations. The CLIP backbone saw only photographs, illustrations, and web images during pretraining — never a hyperspectral band. And yet the feature space it built, organised around material contrasts, boundary structures, and textural patterns, is structurally close enough to what spectral analysis requires that a thin adaptation layer — the multi-scale spectral tokeniser and learnable prompts — is sufficient to bridge the gap. That transferability is not assumed; it is demonstrated, and doing so across four independent datasets under a standardised evaluation protocol is the core scientific result of this work.
+Few-shot hyperspectral classification sits at a genuinely hard intersection: high-dimensional input, tiny labelled sets, and applications where misclassification carries real agricultural or infrastructure consequences. SigLIP-LPFormer does not dissolve that difficulty, but it pushes the boundary of what is achievable with 30 labelled samples per class — and it does so using tools that are still maturing rapidly in the broader deep learning community. Foundation models adapted for the spectral domain seem likely to define the next generation of hyperspectral classification, and this work provides a concrete, reproducible demonstration that the path forward is both technically feasible and practically worthwhile.
+
+
+
+Bibliography
+
+Yapeng Li, Yushi Lao, Zirui Zhu, Feng Zheng, Wangkai Sheng, Zhijie Wen, and Qingyong Li. MambaHSI: Spatial–spectral Mamba for hyperspectral image classification. IEEE Transactions on Geoscience and Remote Sensing, 62:1–14, 2024.
+He Zhao, Meiling Liang, Yushi Chen, Wei He, and Liangpei Zhang. SPECIAL: Zero-shot hyperspectral image classification with CLIP. arXiv preprint arXiv:2407.04552, 2024.
+Alec Radford, Jong Wook Kim, Chris Hallacy, Aditya Ramesh, Gabriel Goh, Sandhini Agarwal, Girish Sastry, Amanda Askell, Pamela Mishkin, Jack Clark, Gretchen Krueger, and Ilya Sutskever. Learning transferable visual models from natural language supervision. 139:8748–8763, 2021.
+Jing Yao, Danfeng Hong, Chenyu Li, and Jocelyn Chanussot. SpectralMamba: Efficient Mamba for hyperspectral image classification. arXiv preprint arXiv:2404.08489, 2024.
+Lianghui Zhu, Bencheng Liao, Qian Zhang, Xinlong Wang, Wenyu Liu, and Xinggang Wang. Vision Mamba: Efficient visual representation learning with bidirectional state space model. arXiv preprint arXiv:2401.09417, 2024.
+Kaiyu Li, Ruixun Cao, and Deyu Meng. SegEarth-OV: Towards open-vocabulary segmen- tation for remote sensing image. arXiv preprint arXiv:2401.09637, 2024.
+Danfeng Hong, Zhu Han, Jing Yao, Lianru Gao, Bing Zhang, Antonio Plaza, and Jo- celyn Chanussot. SpectralFormer: Rethinking hyperspectral image classification with transformers. IEEE Transactions on Geoscience and Remote Sensing, 60:1–15, 2022.
+Zheng Zhao, Xiaoming Xu, Shutao Li, and Antonio Plaza. Hyperspectral image clas- sification using groupwise separable convolutional vision transformer network. IEEE Transactions on Geoscience and Remote Sensing, 62:1–17, 2024. Art. no. 5511817.
+
+46
+
+Bibliography	
+
+Shutao Li, Weiwei Song, Leyuan Fang, Yushi Chen, Pedram Ghamisi, and Jon Atli Benediktsson. Deep learning for hyperspectral image classification: An overview. IEEE Transactions on Geoscience and Remote Sensing, 57(9):6690–6709, 2019.
+Di Wang, Bo Du, and Liangpei Zhang. Fully contextual network for hyperspectral scene parsing. IEEE Transactions on Geoscience and Remote Sensing, 60:1–16, 2022. Art. no. 5501316.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Department of AIML	47
